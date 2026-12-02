@@ -24,7 +24,11 @@ class RoVE(nn.Module):
     def forward(self, x: Tensor, positions: Tensor, inverse: bool = False) -> Tensor:
         """Rotates x [..., tokens, dim] by positions [tokens, 2]."""
         with torch.autocast(positions.device.type, enabled=False):
-            angles = positions.float() @ self.freqs.float()  # [tokens, dim / 2]
+            # Elementwise rather than a matmul, which TF32 would round to a 10-bit
+            # mantissa: far from the view center, as in whole slides, positions
+            # would lose micrometers and the rotations their relative meaning.
+            positions, freqs = positions.float(), self.freqs.float()
+            angles = positions[:, :1] * freqs[0] + positions[:, 1:] * freqs[1]
             if inverse:
                 angles = -angles
             cos, sin = angles.cos(), angles.sin()
